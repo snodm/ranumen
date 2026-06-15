@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>라면 모으기 캠페인 사이니지</title>
+    <style>
+        body { 
+            margin: 0; padding: 0; overflow: hidden; 
+            background-image: url('background.png'); 
+            background-size: cover; 
+            background-position: center bottom; 
+            font-family: 'Malgun Gothic', sans-serif; 
+        }
+        
+        canvas {
+            background: transparent !important;
+        }
+
+        #ui-container { position: absolute; top: 30px; left: 30px; z-index: 10; background: rgba(255, 255, 255, 0.9); padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h1 { margin: 0 0 10px 0; font-size: 28px; color: #333; }
+        #counter-box { font-size: 24px; color: #555; }
+        #counter { font-size: 40px; font-weight: bold; color: #e74c3c; }
+
+        /* 실시간 추천 랭킹보드 UI */
+        #ranking-container { 
+            position: absolute; top: 30px; right: 30px; z-index: 10; 
+            background: rgba(255, 255, 255, 0.95); padding: 20px 25px; 
+            border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.15); 
+            min-width: 250px; border: 3px solid #f39c12;
+            max-height: 50vh; overflow-y: auto; /* 목록이 길어지면 스크롤 생성 */
+        }
+        #ranking-container h3 { margin: 0 0 15px 0; font-size: 24px; color: #f39c12; text-align: center; }
+        #ranking-list { list-style: none; padding: 0; margin: 0; font-size: 20px; color: #333; }
+        #ranking-list li { margin-bottom: 12px; font-weight: bold; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed #ccc; padding-bottom: 8px; }
+        #ranking-list li:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .fire-count { color: #e74c3c; font-weight: 900; font-size: 22px; }
+        
+        #qr-container { position: absolute; bottom: 30px; right: 30px; z-index: 10; background: white; padding: 15px; border-radius: 15px; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+        #qr-container p { margin: 10px 0 0 0; font-size: 18px; font-weight: bold; color: #333; }
+        #qr-box { width: 150px; height: 150px; margin: 0 auto; }
+        #qr-box img { width: 100%; height: 100%; object-fit: contain; }
+        
+        #toast { position: absolute; bottom: -100px; left: 50%; transform: translateX(-50%); background: #ff9f43; color: white; padding: 15px 30px; border-radius: 30px; font-size: 24px; font-weight: bold; transition: bottom 0.5s ease; z-index: 10; box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+        #toast.show { bottom: 40px; }
+
+        #ingredient-popup {
+            display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.95); padding: 40px; border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3); z-index: 1000; text-align: center;
+            cursor: pointer; border: 4px solid #ff9f43; min-width: 300px; max-width: 80%; word-wrap: break-word;
+        }
+        #ingredient-popup h2 { margin: 0 0 15px 0; color: #e74c3c; font-size: 28px; }
+        #ingredient-popup p { font-size: 24px; color: #333; font-weight: bold; margin-bottom: 20px; line-height: 1.5; }
+        #ingredient-popup .close-hint { font-size: 16px; color: #888; font-weight: normal; margin: 0; }
+        
+        .super-badge { color: #f39c12; font-weight: bold; font-size: 22px; display: inline-block; margin-left: 10px; animation: bounce 1s infinite alternate; }
+        @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+
+        .splash-effect {
+            position: absolute; width: 90px; height: 90px;
+            background-image: url('splash_sheet.png'); background-size: cover;
+            animation: play-splash 0.5s steps(8) forwards; pointer-events: none; z-index: 20;
+        }
+        @keyframes play-splash { from { background-position: 0px 0px; } to { background-position: -630px 0px; } }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+</head>
+<body>
+
+    <div id="ui-container">
+        <h1>🍜 라면 모으기 캠페인</h1>
+        <div id="counter-box">현재 모인 재료: <br><span id="counter">0</span> 개</div>
+    </div>
+
+    <div id="ranking-container">
+        <h3>👑 추천 명예의 전당</h3>
+        <ul id="ranking-list">
+            <li style="color: #888; font-size: 16px; justify-content: center;">아직 추천받은 사람이 없습니다.</li>
+        </ul>
+    </div>
+
+    <div id="qr-container">
+        <div id="qr-box"><img src="qrcord.png" alt="QR Code" onerror="console.error('qrcord.png 로딩 실패.');"></div>
+        <p>스마트폰으로 찍고<br>기부에 동참해주세요!</p>
+    </div>
+
+    <div id="toast">새로운 참여자가 도착했습니다!</div>
+
+    <div id="ingredient-popup" onclick="this.style.display='none'">
+        <h2 id="popup-name">💌 기부자의 메시지</h2>
+        <p id="popup-content">여기에 내용이 표시됩니다.</p>
+        <p class="close-hint">(화면을 터치/클릭하면 닫힙니다)</p>
+    </div>
+
+    <script>
+        const API_KEY = 'AIzaSyDhtao8JtTaZjXCspLIwbsqNzwBMHYMJkI'; 
+        const SHEET_ID = '1xH90WYqb8TZm4slKLsf4CvQ-jgl4ZDgyRJPeXOadVGs'; 
+        const RANGE = "'설문지 응답 시트1'!A:G"; 
+        const POLLING_INTERVAL = 5000; 
+
+        const Engine = Matter.Engine, Render = Matter.Render, Runner = Matter.Runner, Bodies = Matter.Bodies, Composite = Matter.Composite, Events = Matter.Events;
+        const engine = Engine.create();
+        
+        const render = Render.create({
+            element: document.body,
+            engine: engine,
+            options: { width: window.innerWidth, height: window.innerHeight, wireframes: false, background: 'transparent' }
+        });
+
+        const centerX = window.innerWidth / 2;
+        const centerY = window.innerHeight / 2; 
+        const bottomY = centerY + 150; 
+        
+        const potBottom = Bodies.rectangle(centerX, bottomY, 500, 40, { isStatic: true, render: { fillStyle: 'transparent' } });
+        const potLeft = Bodies.rectangle(centerX - 230, bottomY - 150, 40, 340, { isStatic: true, render: { fillStyle: 'transparent' } });
+        const potRight = Bodies.rectangle(centerX + 230, bottomY - 150, 40, 340, { isStatic: true, render: { fillStyle: 'transparent' } });
+        const waterSensor = Bodies.rectangle(centerX, bottomY - 120, 450, 20, { isStatic: true, isSensor: true, render: { visible: false } }); 
+        
+        Composite.add(engine.world, [potBottom, potLeft, potRight, waterSensor]);
+        Render.run(render);
+        Runner.run(Runner.create(), engine);
+
+        let recommenderCounts = {};
+
+        const handleInteraction = (px, py) => {
+            const Query = Matter.Query;
+            const bodies = Composite.allBodies(engine.world);
+            const dynamicBodies = bodies.filter(b => !b.isStatic);
+            const foundBodies = Query.point(dynamicBodies, { x: px, y: py });
+
+            if (foundBodies.length > 0) {
+                const clickedBody = foundBodies[0];
+                if (clickedBody.popupMessage && clickedBody.donorName) {
+                    const popup = document.getElementById('ingredient-popup');
+                    
+                    const recCount = recommenderCounts[clickedBody.donorName] || 0;
+                    let badgeHTML = '';
+                    // 1번만 추천받아도 뱃지 노출
+                    if (recCount > 0) {
+                        badgeHTML = `<span class="super-badge">👑 (🔥 누적 ${recCount}명 추천!)</span>`;
+                    }
+
+                    document.getElementById('popup-name').innerHTML = `${clickedBody.donorName} 님의 메시지 ${badgeHTML}`;
+                    document.getElementById('popup-content').innerText = clickedBody.popupMessage;
+                    popup.style.display = 'block';
+                }
+            }
+        };
+
+        render.canvas.addEventListener('mousedown', (event) => {
+            const rect = render.canvas.getBoundingClientRect();
+            handleInteraction(event.clientX - rect.left, event.clientY - rect.top);
+        });
+
+        render.canvas.addEventListener('touchstart', (event) => {
+            const touch = event.touches[0];
+            const rect = render.canvas.getBoundingClientRect();
+            handleInteraction(touch.clientX - rect.left, touch.clientY - rect.top);
+        }, { passive: true });
+
+        function createSplash(x, y) {
+            const splash = document.createElement('div');
+            splash.className = 'splash-effect';
+            splash.style.left = (x - 45) + 'px'; 
+            splash.style.top = (y - 45) + 'px';
+            document.body.appendChild(splash);
+            setTimeout(() => { splash.remove(); }, 500); 
+        }
+
+        Events.on(engine, 'collisionStart', function(event) {
+            const pairs = event.pairs;
+            for (let i = 0; i < pairs.length; i++) {
+                const bodyA = pairs[i].bodyA;
+                const bodyB = pairs[i].bodyB;
+                if ((bodyA === waterSensor && !bodyB.isStatic && !bodyB.splashed) ||
+                    (bodyB === waterSensor && !bodyA.isStatic && !bodyA.splashed)) {
+                    const fallingBody = bodyA === waterSensor ? bodyB : bodyA;
+                    fallingBody.splashed = true; 
+                    createSplash(fallingBody.position.x, waterSensor.position.y);
+                }
+            }
+        });
+
+        let totalIngredients = 0;
+        let lastProcessedRow = 1; 
+        const MAX_INGREDIENTS = 20; 
+        let activeBodies = []; 
+
+        function showToast(name, ingredient) {
+            const toast = document.getElementById('toast');
+            toast.innerText = `🎉 ${name}님이 '${ingredient}'(을)를 기부하셨습니다!`;
+            toast.classList.add('show');
+            setTimeout(() => { toast.classList.remove('show'); }, 3000); 
+        }
+
+        function dropIngredient(name, ingredientType, message) {
+            let imgFile = '';
+            let targetSize = 80; 
+            
+            if (ingredientType.includes('치즈')) imgFile = 'cheese.png';
+            else if (ingredientType.includes('소시지') || ingredientType.includes('소세지')) imgFile = 'sausage.png';
+            else if (ingredientType.includes('파')) imgFile = 'greenonion.png';
+            else if (ingredientType.includes('버섯')) imgFile = 'mushroom.png';
+            else if (ingredientType.includes('계란')) imgFile = 'egg.png';
+            else if (ingredientType.includes('스프')) { imgFile = 'sp.png'; targetSize = 90; }
+            else if (ingredientType.includes('면')) { imgFile = 'noodle.png'; targetSize = 90; }
+            else imgFile = 'naruto.png'; 
+
+            const img = new Image();
+            img.src = imgFile;
+            
+            img.onload = () => {
+                const scaleX = targetSize / img.width;  
+                const scaleY = targetSize / img.height; 
+                const dropPositionX = centerX + (Math.random() * 400 - 200);
+
+                const shape = Bodies.rectangle(dropPositionX, -50, targetSize, img.height * scaleX, {
+                    render: { sprite: { texture: imgFile, xScale: scaleX, yScale: scaleY } }
+                });
+
+                shape.donorName = name;
+                shape.popupMessage = message; 
+
+                Composite.add(engine.world, shape);
+                activeBodies.push(shape); 
+                
+                if (activeBodies.length > MAX_INGREDIENTS) {
+                    const oldestBody = activeBodies.shift(); 
+                    Composite.remove(engine.world, oldestBody); 
+                }
+            };
+            totalIngredients++;
+            document.getElementById('counter').innerText = totalIngredients;
+        }
+
+        // ★ 순위 및 추천 카운트를 동적으로 업데이트하는 랭킹 보드 로직 ★
+        function updateRankingBoard() {
+            const rankingList = document.getElementById('ranking-list');
+            rankingList.innerHTML = ''; 
+
+            // 필터링(>=3)을 삭제하고 전체 추천인을 횟수에 따라 내림차순 정렬
+            const allRecommenders = Object.entries(recommenderCounts)
+                .sort((a, b) => b[1] - a[1]);
+
+            if (allRecommenders.length > 0) {
+                // UI가 넘치지 않도록 상위 10명까지만 보여주도록 제한 (필요시 숫자 조절 가능)
+                allRecommenders.slice(0, 10).forEach(([name, count], index) => {
+                    const li = document.createElement('li');
+                    
+                    // 순위에 따른 메달 및 아이콘 부여
+                    let rankIcon = '👑';
+                    if (index === 1) rankIcon = '🥈';
+                    else if (index === 2) rankIcon = '🥉';
+                    else if (index > 2) rankIcon = `<span style="font-size: 16px; color: #555;">${index + 1}위</span>`;
+
+                    li.innerHTML = `<span>${rankIcon} ${name}</span> <span class="fire-count">🔥 ${count}번</span>`;
+                    rankingList.appendChild(li);
+                });
+            } else {
+                rankingList.innerHTML = '<li style="color: #888; font-size: 16px; justify-content: center;">아직 추천받은 사람이 없습니다.</li>';
+            }
+        }
+
+        async function fetchSheetData() {
+            const safeRange = encodeURIComponent(RANGE);
+            const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${safeRange}?key=${API_KEY}`;
+            
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const data = await response.json();
+                const rows = data.values;
+
+                if (rows) {
+                    recommenderCounts = {}; 
+                    // 추천인 카운트 집계 로직
+                    for (let i = 1; i < rows.length; i++) {
+                        const recName = rows[i][6]; // G열 추천인 이름
+                        if (recName && recName.trim() !== '') {
+                            const trimmedName = recName.trim();
+                            recommenderCounts[trimmedName] = (recommenderCounts[trimmedName] || 0) + 1;
+                        }
+                    }
+
+                    // 집계가 끝나면 랭킹 보드 즉시 업데이트
+                    updateRankingBoard();
+
+                    if (rows.length > lastProcessedRow) {
+                        for (let i = lastProcessedRow; i < rows.length; i++) {
+                            const row = rows[i];
+                            const name = row[1] || '익명';
+                            const ingredient = row[4] || '어묵'; 
+                            const message = row[5] || '따뜻한 마음 감사합니다!'; 
+
+                            setTimeout(() => {
+                                dropIngredient(name, ingredient, message);
+                                showToast(name, ingredient);
+                            }, (i - lastProcessedRow) * 1000);
+                        }
+                        lastProcessedRow = rows.length; 
+                    }
+                }
+            } catch (error) {
+                console.error("데이터를 불러오는 중 오류 발생:", error);
+            }
+        }
+
+        setInterval(fetchSheetData, POLLING_INTERVAL);
+        fetchSheetData();
+    </script>
+</body>
+</html>
